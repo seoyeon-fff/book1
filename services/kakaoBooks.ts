@@ -102,7 +102,11 @@ export async function searchKakaoBooks(
 
 const coverCache = new Map<string, string>();
 const inFlightCovers = new Map<string, Promise<string>>();
-const LOCAL_COVER_CACHE_KEY = "incheon_bookforest_cover_cache_v1";
+const LOCAL_COVER_CACHE_KEY = "incheon_bookforest_cover_cache_v3";
+
+const summaryCache = new Map<string, string>();
+const inFlightSummaries = new Map<string, Promise<string>>();
+const LOCAL_SUMMARY_CACHE_KEY = "incheon_bookforest_summary_cache_v1";
 
 function readCoverFromStorage(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -128,9 +132,9 @@ function writeCoverToStorage(key: string, url: string) {
   }
 }
 
-export function getCachedBookCover(title: string): string {
-  const key = title.trim();
-  if (!key) return "";
+export function getCachedBookCover(title: string, author?: string): string {
+  const key = `${title.trim()}::${(author ?? "").trim()}`;
+  if (!title.trim()) return "";
   if (coverCache.has(key)) return coverCache.get(key) ?? "";
   const stored = readCoverFromStorage(key);
   if (stored !== null) {
@@ -141,11 +145,15 @@ export function getCachedBookCover(title: string): string {
 }
 
 /**
- * 도서 제목으로 카카오 책 검색 API를 호출해 고화질 표지 URL을 가져옵니다 (메모리 + localStorage + 중복 요청 방지 캐시).
+ * 도서 제목(및 저자)으로 카카오 책 검색 API를 호출해 고화질 표지 URL을 가져옵니다.
  */
-export async function fetchBookCoverByTitle(title: string): Promise<string> {
-  const key = title.trim();
-  if (!key) return "";
+export async function fetchBookCoverByTitle(
+  title: string,
+  author?: string
+): Promise<string> {
+  const trimmedTitle = title.trim();
+  if (!trimmedTitle) return "";
+  const key = `${trimmedTitle}::${(author ?? "").trim()}`;
   if (coverCache.has(key)) return coverCache.get(key) ?? "";
 
   const stored = readCoverFromStorage(key);
@@ -159,8 +167,26 @@ export async function fetchBookCoverByTitle(title: string): Promise<string> {
 
   const promise = (async () => {
     try {
-      const items = await searchKakaoBooks(key, 1);
-      const url = items[0]?.coverUrl ?? "";
+      const cleanAuthor = (author ?? "")
+        .replace(/지음|글|그림|저|옮김/g, "")
+        .replace(/[·,]/g, " ")
+        .trim();
+      const query =
+        cleanAuthor && cleanAuthor !== "저자 미상"
+          ? `${trimmedTitle} ${cleanAuthor}`
+          : trimmedTitle;
+      const items = await searchKakaoBooks(query, 5);
+      let matched = matchKakaoBook(items, { title: trimmedTitle, author });
+      if (!matched && query !== trimmedTitle) {
+        const fallbackItems = await searchKakaoBooks(trimmedTitle, 5);
+        matched =
+          matchKakaoBook(fallbackItems, { title: trimmedTitle, author }) ??
+          fallbackItems.find((item) => item.coverUrl) ??
+          null;
+      } else if (!matched) {
+        matched = items.find((item) => item.coverUrl) ?? null;
+      }
+      const url = matched?.coverUrl ?? "";
       coverCache.set(key, url);
       if (url) writeCoverToStorage(key, url);
       return url;
@@ -172,6 +198,173 @@ export async function fetchBookCoverByTitle(title: string): Promise<string> {
   })();
 
   inFlightCovers.set(key, promise);
+  return promise;
+}
+
+function normalizeMatchText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9가-힣]/g, "");
+}
+
+function matchKakaoBook(
+  items: KakaoBookItem[],
+  target: { title: string; author?: string; isbn?: string }
+): KakaoBookItem | null {
+  if (items.length === 0) return null;
+
+  const cleanIsbn = (target.isbn ?? "").replace(/[^0-9Xx]/g, "");
+  if (cleanIsbn) {
+    const byIsbn = items.find((item) =>
+      item.isbn
+        .split(/\s+/)
+        .some((part) => part.replace(/[^0-9Xx]/g, "") === cleanIsbn)
+    );
+    if (byIsbn) return byIsbn;
+  }
+
+  const normTitle = normalizeMatchText(target.title);
+  const normAuthor = normalizeMatchText(
+    (target.author ?? "").replace(/지음|글|그림|저|옮김/g, "")
+  );
+
+  for (const item of items) {
+    const itemTitle = normalizeMatchText(item.title);
+    const titleMatches =
+      itemTitle === normTitle ||
+      (normTitle.length >= 2 && itemTitle.includes(normTitle)) ||
+      (itemTitle.length >= 2 && normTitle.includes(itemTitle));
+
+    if (!titleMatches) continue;
+
+    if (!normAuthor || normAuthor === "저자미상") {
+      return item;
+    }
+
+    const authorMatches = item.authors.some((a) => {
+      const na = normalizeMatchText(a);
+      return na && (na.includes(normAuthor) || normAuthor.includes(na));
+    });
+
+    if (authorMatches) return item;
+  }
+
+  return null;
+}
+
+export function extractOneLineSummary(contents: string): string {
+  const cleaned = (contents ?? "")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+
+  const sentences = cleaned
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const spoilerPattern = /(결말|범인은|진범|반전은|죽음을 맞이|최후를)/;
+
+  for (const sentence of sentences) {
+    if (sentence.endsWith("...") || sentence.endsWith("…")) continue;
+    if (!/[.!?다요죠]$/.test(sentence)) continue;
+    if (sentence.length < 8 || sentence.length > 60) continue;
+    if (spoilerPattern.test(sentence)) continue;
+    return sentence;
+  }
+
+  return "";
+}
+
+function readSummaryFromStorage(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SUMMARY_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, string>;
+    return typeof map[key] === "string" ? map[key] : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSummaryToStorage(key: string, summary: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SUMMARY_CACHE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[key] = summary;
+    window.localStorage.setItem(LOCAL_SUMMARY_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // 저장 용량 초과 등 무시
+  }
+}
+
+export function getCachedBookSummary(
+  title: string,
+  author?: string,
+  isbn?: string
+): string | null {
+  const key = `${isbn ?? ""}::${title.trim()}::${(author ?? "").trim()}`;
+  if (summaryCache.has(key)) return summaryCache.get(key) ?? "";
+  const stored = readSummaryFromStorage(key);
+  if (stored !== null) {
+    summaryCache.set(key, stored);
+    return stored;
+  }
+  return null;
+}
+
+/**
+ * 도서 제목/저자/ISBN으로 카카오 책 검색 API를 조회해 60자 이내 한 줄 소개를 반환합니다.
+ */
+export async function fetchBookOneLineSummary(target: {
+  title: string;
+  author?: string;
+  isbn?: string;
+}): Promise<string> {
+  const title = target.title.trim();
+  if (!title) return "";
+
+  const key = `${target.isbn ?? ""}::${title}::${(target.author ?? "").trim()}`;
+  if (summaryCache.has(key)) return summaryCache.get(key) ?? "";
+
+  const stored = readSummaryFromStorage(key);
+  if (stored !== null) {
+    summaryCache.set(key, stored);
+    return stored;
+  }
+
+  const existingPromise = inFlightSummaries.get(key);
+  if (existingPromise) return existingPromise;
+
+  const promise = (async () => {
+    try {
+      const items = await searchKakaoBooks(title, 5);
+      const matched = matchKakaoBook(items, target);
+      if (matched?.coverUrl && !coverCache.has(title)) {
+        coverCache.set(title, matched.coverUrl);
+        writeCoverToStorage(title, matched.coverUrl);
+      }
+      const summary = matched ? extractOneLineSummary(matched.contents) : "";
+      summaryCache.set(key, summary);
+      writeSummaryToStorage(key, summary);
+      return summary;
+    } catch {
+      return "";
+    } finally {
+      inFlightSummaries.delete(key);
+    }
+  })();
+
+  inFlightSummaries.set(key, promise);
   return promise;
 }
 

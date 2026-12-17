@@ -40,20 +40,17 @@ export default function CheckoutModal({
   const [failedBooks, setFailedBooks] = useState<string[]>([]);
   const [doneCount, setDoneCount] = useState(0);
 
-  // 마지막 배송지 불러오기
+  // 모달이 열릴 때마다 배송지 입력 초기화 (기록 저장 안 함)
   useEffect(() => {
     if (!isOpen) return;
     setStep(1);
     setFailedBooks([]);
+    setName("");
+    setPhone("");
+    setAddress("");
+    setMemo("");
     try {
-      const raw = window.localStorage.getItem(LAST_ADDRESS_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as SavedAddress;
-        if (saved.name) setName(saved.name);
-        if (saved.phone) setPhone(saved.phone);
-        if (saved.address) setAddress(saved.address);
-        if (saved.memo) setMemo(saved.memo);
-      }
+      window.localStorage.removeItem(LAST_ADDRESS_KEY);
     } catch {
       // 무시
     }
@@ -83,15 +80,6 @@ export default function CheckoutModal({
 
     setSubmitting(true);
     setFailedBooks([]);
-
-    try {
-      window.localStorage.setItem(
-        LAST_ADDRESS_KEY,
-        JSON.stringify({ name, phone, address, memo })
-      );
-    } catch {
-      // 무시
-    }
 
     try {
       const cleanDetail = address.trim().replace(/^인천광역시\s*/, "");

@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { BookItem, fetchBooks } from "@/services/books";
+import {
+  fetchBookOneLineSummary,
+  getCachedBookSummary,
+} from "@/services/kakaoBooks";
 import BookCover from "@/components/BookCover";
 
 interface BookModalProps {
@@ -28,6 +32,35 @@ export default function BookModal({
   onToggleCart,
 }: BookModalProps) {
   const [similarBooks, setSimilarBooks] = useState<BookItem[]>([]);
+  const [oneLineSummary, setOneLineSummary] = useState<string>(
+    () =>
+      getCachedBookSummary(book.parsedTitle.mainTitle, book.author) ?? ""
+  );
+
+  // 한 줄 소개 조회 (비동기, 실패 시에도 모달/대여 버튼 즉시 사용 가능)
+  useEffect(() => {
+    const cached = getCachedBookSummary(
+      book.parsedTitle.mainTitle,
+      book.author
+    );
+    if (cached !== null) {
+      setOneLineSummary(cached);
+      return;
+    }
+    setOneLineSummary("");
+    let mounted = true;
+    fetchBookOneLineSummary({
+      title: book.parsedTitle.mainTitle,
+      author: book.author,
+    })
+      .then((summary) => {
+        if (mounted) setOneLineSummary(summary);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [book.parsedTitle.mainTitle, book.author]);
 
   // ESC 키로 모달 닫기
   useEffect(() => {
@@ -105,7 +138,7 @@ export default function BookModal({
             />
           </div>
 
-          <div className="flex-1 space-y-3">
+          <div className="min-w-0 flex-1 space-y-3">
             {book.parsedTitle.prefixNote && (
               <p className="text-sm font-medium text-stone-500">
                 ({book.parsedTitle.prefixNote})
@@ -154,6 +187,13 @@ export default function BookModal({
                 </dd>
               </div>
             </dl>
+
+            <div className="rounded-xl border border-stone-100 bg-[#FAFAF8] px-3.5 py-2.5">
+              <p className="text-[11px] font-bold text-stone-500">한 줄 소개</p>
+              <p className="mt-0.5 break-words text-sm leading-relaxed text-stone-800">
+                {oneLineSummary || "도서 소개 준비 중"}
+              </p>
+            </div>
 
             <div className="space-y-2 pt-2">
               <p className="text-xs font-medium text-[#1E4D3B]">

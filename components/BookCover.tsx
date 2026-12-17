@@ -23,7 +23,7 @@ export default function BookCover({
   className = "",
 }: BookCoverProps) {
   const [resolvedUrl, setResolvedUrl] = useState(
-    () => coverUrl || getCachedBookCover(title)
+    () => coverUrl || getCachedBookCover(title, author)
   );
   const [failed, setFailed] = useState(false);
 
@@ -33,19 +33,19 @@ export default function BookCover({
       setResolvedUrl(coverUrl);
       return;
     }
-    const cached = getCachedBookCover(title);
+    const cached = getCachedBookCover(title, author);
     if (cached) {
       setResolvedUrl(cached);
       return;
     }
     let mounted = true;
-    fetchBookCoverByTitle(title).then((url) => {
+    fetchBookCoverByTitle(title, author).then((url) => {
       if (mounted && url) setResolvedUrl(url);
     });
     return () => {
       mounted = false;
     };
-  }, [coverUrl, title]);
+  }, [coverUrl, title, author]);
 
   const showImage = Boolean(resolvedUrl) && !failed;
 

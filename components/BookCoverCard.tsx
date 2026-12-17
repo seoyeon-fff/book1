@@ -29,7 +29,7 @@ export default function BookCoverCard({
       return;
     }
     let mounted = true;
-    fetchBookCoverByTitle(book.parsedTitle.mainTitle).then((url) => {
+    fetchBookCoverByTitle(book.parsedTitle.mainTitle, book.author).then((url) => {
       if (mounted && url) setResolvedCover(url);
     });
     return () => {

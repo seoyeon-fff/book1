@@ -146,21 +146,28 @@ export default function AdminOrdersPage() {
           </table>
         </div>
 
-        {/* 주문 상세 패널 */}
+        {/* 주문 상세 모달 */}
         {selectedOrder && (
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <h2 className="text-lg font-bold text-stone-900">
-                주문 상세 ({selectedOrder.order_id})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setSelectedOrder(null)}
-                className="text-sm font-bold text-stone-500"
-              >
-                닫기 ✕
-              </button>
-            </div>
+          <div
+            className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setSelectedOrder(null)}
+          >
+            <div
+              className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h2 className="text-lg font-bold text-stone-900">
+                  주문 상세 ({selectedOrder.order_id})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="rounded-lg px-2 py-1 text-sm font-bold text-stone-500 hover:bg-stone-100"
+                >
+                  닫기 ✕
+                </button>
+              </div>
             <div className="mt-4 space-y-3 text-sm">
               <p>
                 <strong>배송지:</strong> {selectedOrder.address}
@@ -190,6 +197,7 @@ export default function AdminOrdersPage() {
                   결제 취소
                 </button>
               )}
+              </div>
             </div>
           </div>
         )}

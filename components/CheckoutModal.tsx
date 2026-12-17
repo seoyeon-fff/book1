@@ -369,7 +369,6 @@ export default function CheckoutModal({
                   "문 앞에 놔주세요",
                   "경비실에 맡겨주세요",
                   "배송 전 연락 부탁드려요",
-                  "수거 시에도 문 앞에 놔주세요",
                 ].map((preset) => (
                   <button
                     key={preset}

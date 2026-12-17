@@ -126,6 +126,9 @@ export default function AdminRentalsPage() {
           <table className="w-full text-left text-xs sm:text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
               <tr>
+                {(tab === "delivering" || tab === "return_requested") && (
+                  <th className="px-4 py-3">선택</th>
+                )}
                 <th className="px-4 py-3">대여자</th>
                 <th className="px-4 py-3">도서명</th>
                 <th className="px-4 py-3">주문번호</th>
@@ -140,6 +143,21 @@ export default function AdminRentalsPage() {
             <tbody className="divide-y divide-stone-100">
               {rentals.map((r) => (
                 <tr key={r.id}>
+                  {(tab === "delivering" || tab === "return_requested") && (
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(r.id)}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked
+                              ? [...prev, r.id]
+                              : prev.filter((x) => x !== r.id)
+                          )
+                        }
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3">
                     <p className="font-semibold text-stone-900">{r.borrowerName}</p>
                     <p className="text-[11px] text-stone-500">{r.borrowerEmail}</p>
